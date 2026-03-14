@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+
+version: '3'
+
+tasks:
+  dev:
+    desc: Run the app in in dev mode
+    cmds:
+      - wails dev
+  build:
+    desc: Build the wails app
+    cmds:
+      - wails build

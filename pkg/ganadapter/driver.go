@@ -139,6 +139,7 @@ type IDriver interface {
 	SetMoveEventHandler(callback func(moves []MoveEvent))
 	GetMoveChan() chan []MoveEvent
 	GetGyroChan() chan GyroEvent
+	Disconnect() error
 	decryptMessage(cipherText []byte) message
 }
 
@@ -152,6 +153,10 @@ type Driver struct {
 	commandCharacteristic *bluetooth.DeviceCharacteristic
 	stateCharacteristic   *bluetooth.DeviceCharacteristic
 	moveEventHandler      func(moves []MoveEvent)
+}
+
+func (d Driver) Disconnect() error {
+	return d.device.Disconnect()
 }
 
 func (d Driver) decryptMessage(cipherText []byte) message {

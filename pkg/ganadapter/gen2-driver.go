@@ -50,14 +50,11 @@ func (d GanGen2Driver) handleMoveEvent(msg *message) {
 		d.lastSerial = serial - 1
 	}
 
-	diff := min((serial-d.lastSerial)&0xFF, 7)
 	moves := []MoveEvent{}
-	for i := diff - 1; i >= 0; i-- {
-		offset := 5 * i
-		face := Face(msg.getBitWord(12+offset, 4))
-		direction := Direction(msg.getBitWord(16+offset, 1))
-		moves = append(moves, newMoveEvent(face, direction))
-	}
+
+	face := Face(msg.getBitWord(12, 4))
+	direction := Direction(msg.getBitWord(16, 1))
+	moves = append(moves, newMoveEvent(face, direction))
 
 	select {
 	case d.moveCh <- moves:
