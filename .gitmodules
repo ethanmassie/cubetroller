@@ -1,0 +1,3 @@
+[submodule "pkg/libvirtualhid/_third-party"]
+	path = pkg/libvirtualhid/_third-party
+	url = git@github.com:LizardByte/libvirtualhid.git
