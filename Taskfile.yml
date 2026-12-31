@@ -2,16 +2,34 @@
 
 version: '3'
 
+vars:
+  LIBVIRTUALHID_CGO: >-
+    CGO_CXXFLAGS="${CGO_CXXFLAGS:-} -I{{.ROOT_DIR}}/pkg/golibvirtualhid/internal/swig/third-party/src/include"
+    CGO_LDFLAGS="${CGO_LDFLAGS:-} -L{{.ROOT_DIR}}/pkg/golibvirtualhid/internal/swig/third-party/cmake-build-debug/src -lvirtualhid $(pkg-config --libs libevdev x11 xtst gio-2.0)"
+
 tasks:
+  cmake:
+    desc: Configure and build libvirtualhid
+    dir: pkg/golibvirtualhid/internal/swig/third-party
+    cmds:
+      - cmake -S . -B cmake-build-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug
+      - cmake --build cmake-build-debug
+
   run:
-    desc: Run the app 
+    desc: Run the app
+    deps: [cmake]
     cmds:
-      - go run main.go
+      - '{{.LIBVIRTUALHID_CGO}} go run main.go'
+
   swig:
-    desc: Generate C/C++ swing bindings
+    desc: Generate C/C++ SWIG bindings
+    dir: pkg/golibvirtualhid/internal/swig
     cmds:
-      - swig -go -cgo pkg/libvirtualhid/libvirtualhid.swg
+      - swig -I_third-party/src/include -c++ -go -cgo -intgosize 64 -package libvirtualhid_swig -outdir . -o libvirtualhid_wrap.cxx libvirtualhid.swg
+
   build:
     desc: Build the app
+    deps: [cmake]
     cmds:
-      - go build -o build/cubetroller
+      - mkdir -p build
+      - '{{.LIBVIRTUALHID_CGO}} go build -o build/cubetroller'

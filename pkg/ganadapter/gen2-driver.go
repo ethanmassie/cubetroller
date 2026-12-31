@@ -2,7 +2,6 @@ package ganadapter
 
 import (
 	"fmt"
-	"slices"
 
 	"tinygo.org/x/bluetooth"
 )
@@ -25,52 +24,74 @@ type GanGen2Driver struct {
 	lastSerial int
 }
 
-func (d GanGen2Driver) handleGyroEvent(msg *message) {
-	// Orientation Quaternion
+func (d *GanGen2Driver) handleGyroEvent(msg *message) {
+	if len(msg.bits) < 80 {
+		return
+	}
+
 	qw := msg.getBitWord(4, 16)
 	qx := msg.getBitWord(20, 16)
 	qy := msg.getBitWord(36, 16)
 	qz := msg.getBitWord(52, 16)
-
-	// Angular Velocity
 	vx := msg.getBitWord(68, 4)
 	vy := msg.getBitWord(72, 4)
 	vz := msg.getBitWord(76, 4)
 
-	gyroEvent := newGyroEvent(qw, qx, qy, qz, vx, vy, vz)
 	select {
-	case d.gyroCh <- gyroEvent:
+	case d.gyroCh <- newGyroEvent(qw, qx, qy, qz, vx, vy, vz):
 	default:
 	}
 }
 
-func (d GanGen2Driver) handleMoveEvent(msg *message) {
+func (d *GanGen2Driver) handleMoveEvent(msg *message) {
+	if len(msg.bits) < 20 || d.lastSerial == -1 {
+		return
+	}
+
 	serial := msg.getBitWord(4, 8)
-	if d.lastSerial == -1 {
-		d.lastSerial = serial - 1
+	diff := (serial - d.lastSerial) & 0xff
+	if diff == 0 {
+		return
 	}
+	if diff > 7 {
+		diff = 7
+	}
+	d.lastSerial = serial
 
-	moves := []MoveEvent{}
+	// Packets can contain several moves; emit them oldest first.
+	for i := diff - 1; i >= 0; i-- {
+		offset := 12 + 5*i
+		if len(msg.bits) < offset+5 {
+			continue
+		}
 
-	face := Face(msg.getBitWord(12, 4))
-	direction := Direction(msg.getBitWord(16, 1))
-	moves = append(moves, newMoveEvent(face, direction))
+		face := msg.getBitWord(offset, 4)
+		direction := msg.getBitWord(offset+4, 1)
+		if face < int(UP) || face > int(BACK) {
+			continue
+		}
 
-	select {
-	case d.moveCh <- moves:
-	default:
+		select {
+		case d.moveCh <- []MoveEvent{newMoveEvent(Face(face), Direction(direction))}:
+		default:
+		}
 	}
 }
 
-func (d GanGen2Driver) handleState(msg *message) {
-	eventType := msg.getBitWord(0, 4)
-	switch eventType {
+func (d *GanGen2Driver) handleState(msg *message) {
+	if len(msg.bits) < 4 {
+		return
+	}
+
+	switch msg.getBitWord(0, 4) {
 	case g2_GYRO_EVENT:
 		d.handleGyroEvent(msg)
 	case g2_MOVE_EVENT:
 		d.handleMoveEvent(msg)
 	case g2_FACELET_EVENT:
-		break
+		if len(msg.bits) >= 12 {
+			d.lastSerial = msg.getBitWord(4, 8)
+		}
 	case g2_HARDWARE_EVENT:
 		fmt.Println("Hardware Event")
 	case g2_BATTERY_EVENT:
@@ -81,15 +102,11 @@ func (d GanGen2Driver) handleState(msg *message) {
 }
 
 func NewGanGen2Driver(device *bluetooth.Device) (IDriver, error) {
-	mac := device.Address.MACAddress.Address()
-	salt := make([]byte, len(mac))
-	copy(salt, mac[:])
-	slices.Reverse(salt)
-
-	encrypter, err := NewGanEncryption(g2_KEY, g2_IV, salt)
+	encrypter, err := newSaltedEncrypter(device, g2_KEY, g2_IV)
 	if err != nil {
 		return nil, err
 	}
+
 	driver, err := newDriver(
 		device,
 		encrypter,
@@ -101,13 +118,10 @@ func NewGanGen2Driver(device *bluetooth.Device) (IDriver, error) {
 		return nil, err
 	}
 
-	return &GanGen2Driver{
-		Driver:     *driver,
-		lastSerial: -1,
-	}, nil
+	return &GanGen2Driver{Driver: *driver, lastSerial: -1}, nil
 }
 
-func (d GanGen2Driver) MonitorState() error {
+func (d *GanGen2Driver) MonitorState() error {
 	return d.stateCharacteristic.EnableNotifications(func(buf []byte) {
 		msg := d.decryptMessage(buf)
 		d.handleState(&msg)

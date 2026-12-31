@@ -56,8 +56,9 @@ func WatchDevices(adapter *bluetooth.Adapter) (chan []bluetooth.ScanResult, func
 			}
 
 			results = append(results, sr)
+			snapshot := append([]bluetooth.ScanResult(nil), results...)
 			select {
-			case scanCh <- results:
+			case scanCh <- snapshot:
 			default:
 			}
 		})
@@ -69,7 +70,6 @@ func WatchDevices(adapter *bluetooth.Adapter) (chan []bluetooth.ScanResult, func
 
 	stop := func() {
 		adapter.StopScan()
-		close(scanCh)
 	}
 
 	return scanCh, stop

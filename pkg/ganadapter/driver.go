@@ -133,6 +133,21 @@ func (m *message) getBitWord(start int, length int) int {
 	return int(word)
 }
 
+func (m *message) bitsToBytes() []byte {
+	if len(m.bits)%8 != 0 {
+		return nil
+	}
+	buf := make([]byte, len(m.bits)/8)
+	for i := range buf {
+		value, err := strconv.ParseUint(m.bits[i*8:(i+1)*8], 2, 8)
+		if err != nil {
+			return nil
+		}
+		buf[i] = byte(value)
+	}
+	return buf
+}
+
 type IDriver interface {
 	MonitorState() error
 	StopMonitoringState()
@@ -244,11 +259,42 @@ func FindDriver(device *bluetooth.Device) (IDriver, error) {
 
 		driver, err := newDriverFn(device)
 		if err != nil {
-			return nil, err
+			continue
 		}
 
 		return driver, nil
 	}
 
 	return nil, errors.New("No compatible driver found")
+}
+
+// protocolWord reads a bit field using network bit order, except aligned
+// multi-byte fields explicitly requested as little-endian.
+func protocolWord(buf []byte, start, width int, littleEndian bool) (int, bool) {
+	if start < 0 || width < 1 || width > 32 || start+width > len(buf)*8 {
+		return 0, false
+	}
+
+	if littleEndian && start%8 == 0 && width%8 == 0 {
+		var value uint32
+		for i := 0; i < width/8; i++ {
+			value |= uint32(buf[start/8+i]) << (8 * i)
+		}
+		return int(value), true
+	}
+
+	var value uint32
+	for bit := start; bit < start+width; bit++ {
+		value = value<<1 | uint32((buf[bit/8]>>(7-bit%8))&1)
+	}
+	return int(value), true
+}
+
+func newSaltedEncrypter(device *bluetooth.Device, key, iv []byte) (IEncrypter, error) {
+	mac := device.Address.MACAddress.Address()
+	salt := make([]byte, len(mac))
+	for i := range mac {
+		salt[i] = mac[len(mac)-1-i]
+	}
+	return NewGanEncryption(key, iv, salt)
 }
