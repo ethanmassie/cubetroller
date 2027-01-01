@@ -4,7 +4,6 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"errors"
-	"slices"
 )
 
 type IEncrypter interface {
@@ -14,8 +13,8 @@ type IEncrypter interface {
 
 type GanEncryption struct {
 	IEncrypter
-	key []byte
-	iv  []byte
+	block cipher.Block
+	iv    []byte
 }
 
 func NewGanEncryption(key []byte, iv []byte, salt []byte) (*GanEncryption, error) {
@@ -36,36 +35,31 @@ func NewGanEncryption(key []byte, iv []byte, salt []byte) (*GanEncryption, error
 	saltedIv := make([]byte, len(iv))
 	copy(saltedIv, iv)
 	for i, saltByte := range salt {
-		// to get the same behavior we need to cast the bytes to ints to prevent overflow. Otherwise, an overflowed value will be 1 less than an int clamped with modulo
-		saltedKey[i] = byte((int(saltedKey[i]) + int(saltByte)) % 0xFF)
-		saltedIv[i] = byte((int(saltedIv[i]) + int(saltByte)) % 0xFF)
+		saltedKey[i] = addModulo255(saltedKey[i], saltByte)
+		saltedIv[i] = addModulo255(saltedIv[i], saltByte)
+	}
+
+	block, err := aes.NewCipher(saltedKey)
+	if err != nil {
+		return nil, err
 	}
 
 	return &GanEncryption{
-		key: saltedKey,
-		iv:  saltedIv,
+		block: block,
+		iv:    saltedIv,
 	}, nil
 }
 
-func processChunk(mode cipher.BlockMode, buffer []byte, offset int) []byte {
-	chunk := buffer[offset : offset+mode.BlockSize()]
-	plainTextBuffer := make([]byte, len(chunk))
-	mode.CryptBlocks(plainTextBuffer, chunk)
-	return slices.Replace(buffer, offset, len(plainTextBuffer)+offset, plainTextBuffer...)
-}
-
 func (e *GanEncryption) decryptChunk(buffer []byte, offset int) {
-	block, err := aes.NewCipher(e.key)
-	if err != nil {
-		panic(err)
+	chunk := buffer[offset : offset+e.block.BlockSize()]
+	e.block.Decrypt(chunk, chunk)
+	for i := range chunk {
+		chunk[i] ^= e.iv[i]
 	}
-
-	mode := cipher.NewCBCDecrypter(block, e.iv)
-	buffer = processChunk(mode, buffer, offset)
 }
 
 func (e *GanEncryption) Decrypt(cipherText []byte) []byte {
-	blockSize := 16
+	blockSize := e.block.BlockSize()
 	buffer := make([]byte, len(cipherText))
 	copy(buffer, cipherText)
 
@@ -80,17 +74,15 @@ func (e *GanEncryption) Decrypt(cipherText []byte) []byte {
 }
 
 func (e *GanEncryption) encryptChunk(buffer []byte, offset int) {
-	block, err := aes.NewCipher(e.key)
-	if err != nil {
-		panic(err)
+	chunk := buffer[offset : offset+e.block.BlockSize()]
+	for i := range chunk {
+		chunk[i] ^= e.iv[i]
 	}
-
-	mode := cipher.NewCBCEncrypter(block, e.iv)
-	buffer = processChunk(mode, buffer, offset)
+	e.block.Encrypt(chunk, chunk)
 }
 
 func (e *GanEncryption) Encrypt(plainText []byte) []byte {
-	blockSize := 16
+	blockSize := e.block.BlockSize()
 	buffer := make([]byte, len(plainText))
 	copy(buffer, plainText)
 
@@ -101,4 +93,9 @@ func (e *GanEncryption) Encrypt(plainText []byte) []byte {
 	}
 
 	return buffer
+}
+
+func addModulo255(a, b byte) byte {
+	sum := uint16(a) + uint16(b)
+	return byte(sum % 0xFF)
 }
