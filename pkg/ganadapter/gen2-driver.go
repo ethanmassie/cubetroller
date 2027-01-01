@@ -37,10 +37,7 @@ func (d *GanGen2Driver) handleGyroEvent(msg *message) {
 	vy := msg.getBitWord(72, 4)
 	vz := msg.getBitWord(76, 4)
 
-	select {
-	case d.gyroCh <- newGyroEvent(qw, qx, qy, qz, vx, vy, vz):
-	default:
-	}
+	d.sendGyroEvent(newGyroEvent(qw, qx, qy, qz, vx, vy, vz))
 }
 
 func (d *GanGen2Driver) handleMoveEvent(msg *message) {
@@ -78,6 +75,35 @@ func (d *GanGen2Driver) handleMoveEvent(msg *message) {
 	}
 }
 
+func (d *GanGen2Driver) handleHardwareEvent(msg *message) {
+	if len(msg.bits) < 105 {
+		return
+	}
+
+	hwMajor := msg.getBitWord(8, 8)
+	hwMinor := msg.getBitWord(16, 8)
+	swMajor := msg.getBitWord(24, 8)
+	swMinor := msg.getBitWord(32, 8)
+	var hardwareName [8]byte
+	for i := range hardwareName {
+		hardwareName[i] = byte(msg.getBitWord(40+i*8, 8))
+	}
+
+	d.sendHardwareEvent(HardwareEvent{
+		HardwareName:    string(hardwareName[:]),
+		HardwareVersion: fmt.Sprintf("%d.%d", hwMajor, hwMinor),
+		SoftwareVersion: fmt.Sprintf("%d.%d", swMajor, swMinor),
+		GyroSupported:   msg.getBitWord(104, 1) != 0,
+	})
+}
+
+func (d *GanGen2Driver) handleBatteryEvent(msg *message) {
+	if len(msg.bits) < 16 {
+		return
+	}
+	d.sendBatteryEvent(BatteryEvent{BatteryLevel: msg.getBitWord(8, 8)})
+}
+
 func (d *GanGen2Driver) handleState(msg *message) {
 	if len(msg.bits) < 4 {
 		return
@@ -93,11 +119,11 @@ func (d *GanGen2Driver) handleState(msg *message) {
 			d.lastSerial = msg.getBitWord(4, 8)
 		}
 	case g2_HARDWARE_EVENT:
-		fmt.Println("Hardware Event")
+		d.handleHardwareEvent(msg)
 	case g2_BATTERY_EVENT:
-		fmt.Println("Battery Event")
+		d.handleBatteryEvent(msg)
 	case g2_DISCONNECT_EVENT:
-		fmt.Println("Disconnect Event")
+		d.sendDisconnectEvent()
 	}
 }
 
@@ -126,4 +152,19 @@ func (d *GanGen2Driver) MonitorState() error {
 		msg := d.decryptMessage(buf)
 		d.handleState(&msg)
 	})
+}
+
+func (d *GanGen2Driver) SendCubeCommand(command CubeCommand) error {
+	msg, err := commandMessage(command, 20, map[CubeCommand][]byte{
+		RequestFacelets: {0x04},
+		RequestHardware: {0x05},
+		RequestBattery:  {0x09},
+	}, []byte{
+		0x0a, 0x05, 0x39, 0x77, 0x00, 0x00, 0x01, 0x23, 0x45, 0x67,
+		0x89, 0xab, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+	})
+	if err != nil {
+		return err
+	}
+	return d.sendCommandMessage(msg)
 }

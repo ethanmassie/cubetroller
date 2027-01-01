@@ -6,8 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-
-	"github.com/ethanmassie/cubetroller/pkg/golibvirtualhid"
 )
 
 type GyroInput string
@@ -38,14 +36,18 @@ type GamepadConfig struct {
 	// configuration for the gyro mapping
 	Gyro GyroConfig
 	// how long to hold a press button if no duration is specified
-	DefaultPressDurration int
+	DefaultPressDuration int
 	// list of buttons to press
 	Buttons []ButtonConfig
 }
 
 type GyroConfig struct {
-	Input    GyroInput
-	DeadZone float64
+	// which controller input type to drive with gyro (left_stick, right-stick, or dpad)
+	Input GyroInput
+	// cube rotation values to ignore. this is basically mandatory since the cube will never perfectly sit at 0
+	Deadzone float32
+	// max cube rotation value (lower = more sensitive)
+	Max float32
 }
 
 type ButtonConfig struct {
@@ -54,7 +56,7 @@ type ButtonConfig struct {
 	// cube move in standard notation
 	Move string
 	// controller button to press
-	Button golibvirtualhid.GamepadButton
+	Button string
 	// how long to hold this button if it is a press
 	PressDuration int
 }

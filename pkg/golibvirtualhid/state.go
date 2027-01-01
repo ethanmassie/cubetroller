@@ -25,6 +25,10 @@ func (s *GamepadState) SetButton(button GamepadButton, pressed bool) {
 	s.native.GetButtons().Set(button.native(), pressed)
 }
 
+func (s *GamepadState) IsButtonPressed(button GamepadButton) bool {
+	return s.native.GetButtons().Test(button.native())
+}
+
 // SetLeftStick sets the normalized left-stick axes, typically in [-1, 1].
 func (s *GamepadState) SetLeftStick(x, y float32) {
 	stick := s.native.GetLeft_stick()
@@ -37,6 +41,24 @@ func (s *GamepadState) SetRightStick(x, y float32) {
 	stick := s.native.GetRight_stick()
 	stick.SetX(x)
 	stick.SetY(y)
+}
+
+// SetLeftTrigger sets the normalized left-trigger value in [0, 1].
+func (s *GamepadState) SetLeftTrigger(value float32) {
+	s.native.SetLeft_trigger(value)
+}
+
+func (s *GamepadState) GetLeftTriggerValue() float32 {
+	return s.native.GetLeft_trigger()
+}
+
+// SetRightTrigger sets the normalized right-trigger value in [0, 1].
+func (s *GamepadState) SetRightTrigger(value float32) {
+	s.native.SetRight_trigger(value)
+}
+
+func (s *GamepadState) GetRightTriggerValue() float32 {
+	return s.native.GetRight_trigger()
 }
 
 // Close releases the state.

@@ -1,7 +1,6 @@
 package device
 
 import (
-	"fmt"
 	"slices"
 
 	"github.com/ethanmassie/cubetroller/pkg/ganadapter"
@@ -19,7 +18,6 @@ func FindDevice(adapter *bluetooth.Adapter, opts FindDeviceOptions) chan bluetoo
 
 	go func() {
 		err := adapter.Scan(func(a *bluetooth.Adapter, sr bluetooth.ScanResult) {
-			fmt.Println(sr)
 			macMatch := opts.Mac != "" && sr.Address.MAC.String() == opts.Mac
 			nameMatch := opts.Name != "" && sr.LocalName() == opts.Name
 			if macMatch || nameMatch {

@@ -23,6 +23,24 @@ const (
 	ButtonDPadRight
 )
 
+var ButtonNameMap = map[string]GamepadButton{
+	"A":     ButtonA,
+	"B":     ButtonB,
+	"X":     ButtonX,
+	"Y":     ButtonY,
+	"BACK":  ButtonBack,
+	"START": ButtonStart,
+	"GUIDE": ButtonGuide,
+	"LS":    ButtonLeftStick,
+	"RS":    ButtonRightStick,
+	"LB":    ButtonLeftShoulder,
+	"RB":    ButtonRightShoulder,
+	"UP":    ButtonDPadUp,
+	"DOWN":  ButtonDPadDown,
+	"LEFT":  ButtonDPadLeft,
+	"RIGHT": ButtonDPadRight,
+}
+
 func (b GamepadButton) native() swig.LvhGamepadButton {
 	switch b {
 	case ButtonA:

@@ -35,9 +35,8 @@ func NewGanEncryption(key []byte, iv []byte, salt []byte) (*GanEncryption, error
 	saltedIv := make([]byte, len(iv))
 	copy(saltedIv, iv)
 	for i, saltByte := range salt {
-		// to get the same behavior we need to cast the bytes to ints to prevent overflow. Otherwise, an overflowed value will be 1 less than an int clamped with modulo
-		saltedKey[i] = byte((int(saltedKey[i]) + int(saltByte)) % 0xFF)
-		saltedIv[i] = byte((int(saltedIv[i]) + int(saltByte)) % 0xFF)
+		saltedKey[i] = addModulo255(saltedKey[i], saltByte)
+		saltedIv[i] = addModulo255(saltedIv[i], saltByte)
 	}
 
 	block, err := aes.NewCipher(saltedKey)
@@ -94,4 +93,9 @@ func (e *GanEncryption) Encrypt(plainText []byte) []byte {
 	}
 
 	return buffer
+}
+
+func addModulo255(a, b byte) byte {
+	sum := uint16(a) + uint16(b)
+	return byte(sum % 0xFF)
 }
