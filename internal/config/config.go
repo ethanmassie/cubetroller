@@ -14,6 +14,7 @@ const (
 	GyroLeftStick  GyroInput = "left_stick"
 	GyroRightStick GyroInput = "right_stick"
 	GyroDPAD       GyroInput = "dpad"
+	GyroButtons    GyroInput = "buttons"
 )
 
 type ButtonType string
@@ -42,12 +43,20 @@ type GamepadConfig struct {
 }
 
 type GyroConfig struct {
-	// which controller input type to drive with gyro (left_stick, right-stick, or dpad)
+	// which controller input type to drive with gyro (left_stick, right-stick, dpad, or buttons)
 	Input GyroInput
 	// cube rotation values to ignore. this is basically mandatory since the cube will never perfectly sit at 0
 	Deadzone float32
 	// max cube rotation value (lower = more sensitive)
 	Max float32
+	// button to press for positive x
+	X string
+	// button to press for positive y
+	Y string
+	// button to press for negative x
+	NegX string
+	// button to press for negative y
+	NegY string
 }
 
 type ButtonConfig struct {

@@ -34,9 +34,13 @@ gamepad config json
 {
     "DefaultPressDuration": "int milliseconds to hold a pressed button",
     "Gyro": {
-        "Input": "how to map the gyro (left_stick, right_stick, or dpad)",
+        "Input": "how to map the gyro (left_stick, right_stick, dpad, or buttons)",
         "Deadzone": "absolute ignored values for gyro (float)",
-        "Max": "upper bound of gyro. beyond this value is always 1. (lower = more sensitive)"
+        "Max": "upper bound of gyro. beyond this value is always 1. (lower = more sensitive)",
+        "X": "button to press when possitive x",
+        "Y": "button to press when positive y",
+        "NegX": "button to press when negative x",
+        "NegY": "button to press when negative y"
     },
     "Buttons": [
         {

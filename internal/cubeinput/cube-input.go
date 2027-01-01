@@ -54,7 +54,10 @@ func NewCubeInputHandler(cfg config.GamepadConfig) (*CubeInputHandler, error) {
 		moveHandlerMap[button.Move] = handler
 	}
 
-	gyroHandler := newGyroHandler(cfg.Gyro)
+	gyroHandler, err := newGyroHandler(cfg.Gyro)
+	if err != nil {
+		return nil, err
+	}
 
 	return &CubeInputHandler{
 		moveHandlerMap: moveHandlerMap,
@@ -188,7 +191,7 @@ func clampStickValue(value float32) float32 {
 	return value
 }
 
-func newGyroHandler(cfg config.GyroConfig) func(h *CubeInputHandler, ev ganadapter.GyroEvent) {
+func newGyroHandler(cfg config.GyroConfig) (func(h *CubeInputHandler, ev ganadapter.GyroEvent), error) {
 	max := cfg.Max
 	if max <= 0 {
 		max = 0.5
@@ -198,24 +201,46 @@ func newGyroHandler(cfg config.GyroConfig) func(h *CubeInputHandler, ev ganadapt
 		return func(h *CubeInputHandler, ev ganadapter.GyroEvent) {
 			x, y := calculateStickDirection(ev.Quaternion, cfg.Deadzone, max)
 			h.gamepadState.SetLeftStick(x, y)
-		}
+		}, nil
 	case config.GyroRightStick:
 		return func(h *CubeInputHandler, ev ganadapter.GyroEvent) {
 			x, y := calculateStickDirection(ev.Quaternion, cfg.Deadzone, max)
 			h.gamepadState.SetRightStick(x, y)
-		}
+		}, nil
 	case config.GyroDPAD:
+		cfg.X = "RIGHT"
+		cfg.Y = "UP"
+		cfg.NegX = "LEFT"
+		cfg.NegY = "DOWN"
+		fallthrough
+	case config.GyroButtons:
+		xBtn, ok := golibvirtualhid.ButtonNameMap[strings.ToUpper(cfg.X)]
+		if !ok {
+			return nil, errors.New("Unknown button " + cfg.X)
+		}
+		yBtn, ok := golibvirtualhid.ButtonNameMap[strings.ToUpper(cfg.Y)]
+		if !ok {
+			return nil, errors.New("Unknown button " + cfg.Y)
+		}
+		negXBtn, ok := golibvirtualhid.ButtonNameMap[strings.ToUpper(cfg.NegX)]
+		if !ok {
+			return nil, errors.New("Unknown button " + cfg.NegX)
+		}
+		negYBtn, ok := golibvirtualhid.ButtonNameMap[strings.ToUpper(cfg.NegY)]
+		if !ok {
+			return nil, errors.New("Unknown button " + cfg.NegY)
+		}
 		return func(h *CubeInputHandler, ev ganadapter.GyroEvent) {
 			x, y := calculateStickDirection(ev.Quaternion, cfg.Deadzone, max)
 
-			h.gamepadState.SetButton(golibvirtualhid.ButtonDPadRight, x > 0)
-			h.gamepadState.SetButton(golibvirtualhid.ButtonDPadLeft, x < 0)
-			h.gamepadState.SetButton(golibvirtualhid.ButtonDPadUp, y > 0)
-			h.gamepadState.SetButton(golibvirtualhid.ButtonDPadDown, y < 0)
-		}
+			h.gamepadState.SetButton(xBtn, x > 0)
+			h.gamepadState.SetButton(negXBtn, x < 0)
+			h.gamepadState.SetButton(yBtn, y > 0)
+			h.gamepadState.SetButton(negYBtn, y < 0)
+		}, nil
 	}
 
-	return nil
+	return nil, nil
 }
 
 func (h *CubeInputHandler) HandleMoveEvents(evs []ganadapter.MoveEvent) error {
