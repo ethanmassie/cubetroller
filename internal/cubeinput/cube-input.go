@@ -152,31 +152,8 @@ func newMoveHandler(cfg config.ButtonConfig, defaultPressDuration int) (func(h *
 }
 
 func calculateStickDirection(q ganadapter.Quaternion, deadzone float32, max float32) (float32, float32) {
-	if deadzone <= 0 {
-		deadzone = DEFAULT_DEADZONE
-	}
-
-	qX := float32(q.X)
-	if qX < deadzone && qX > -deadzone {
-		qX = 0
-	}
-	qY := float32(q.Y)
-	if qY < deadzone && qY > -deadzone {
-		qY = 0
-	}
-
-	x := qY / max
-	y := -(qX / max)
-
-	x = clampStickValue(x)
-	y = clampStickValue(y)
-
-	if x < deadzone && x > -deadzone {
-		x = 0
-	}
-	if y < deadzone && y > -deadzone {
-		y = 0
-	}
+	x := calculateVelocity(float32(q.Y), max, deadzone)
+	y := calculateVelocity(-float32(q.X), max, deadzone)
 
 	return float32(x), float32(y)
 }
@@ -191,20 +168,61 @@ func clampStickValue(value float32) float32 {
 	return value
 }
 
+func calculateVelocity(value float32, max float32, deadzone float32) float32 {
+	if value < deadzone && value > -deadzone {
+		value = 0
+	}
+
+	return clampStickValue(value / max)
+}
+
+func getGyroButtonPresser(buttonName string, max float32, deadzone float32) (func(h *CubeInputHandler, velocity float32, positive bool), error) {
+	if buttonName == "RT" || buttonName == "LT" {
+		return func(h *CubeInputHandler, velocity float32, positive bool) {
+			if positive && velocity < 0 || !positive && velocity > 0 {
+				velocity = 0
+			}
+
+			if velocity < 0 {
+				velocity = -velocity
+			}
+
+			if buttonName == "RT" {
+				h.gamepadState.SetRightTrigger(velocity)
+			} else {
+				h.gamepadState.SetLeftTrigger(velocity)
+			}
+		}, nil
+	}
+
+	buttonId, ok := golibvirtualhid.ButtonNameMap[strings.ToUpper(buttonName)]
+	if !ok {
+		return nil, errors.New("Unknown button " + buttonName)
+	}
+	return func(h *CubeInputHandler, velocity float32, positive bool) {
+		h.gamepadState.SetButton(buttonId, positive && velocity > 0 || !positive && velocity < 0)
+	}, nil
+}
+
 func newGyroHandler(cfg config.GyroConfig) (func(h *CubeInputHandler, ev ganadapter.GyroEvent), error) {
 	max := cfg.Max
 	if max <= 0 {
 		max = 0.5
 	}
+	deadzone := cfg.Deadzone
+	if deadzone <= 0 {
+		deadzone = DEFAULT_DEADZONE
+	}
+
 	switch cfg.Input {
 	case config.GyroLeftStick:
 		return func(h *CubeInputHandler, ev ganadapter.GyroEvent) {
-			x, y := calculateStickDirection(ev.Quaternion, cfg.Deadzone, max)
+			x, y := calculateStickDirection(ev.Quaternion, deadzone, max)
 			h.gamepadState.SetLeftStick(x, y)
 		}, nil
 	case config.GyroRightStick:
 		return func(h *CubeInputHandler, ev ganadapter.GyroEvent) {
-			x, y := calculateStickDirection(ev.Quaternion, cfg.Deadzone, max)
+			x, y := calculateStickDirection(ev.Quaternion, deadzone, max)
 			h.gamepadState.SetRightStick(x, y)
 		}, nil
 	case config.GyroDPAD:
@@ -214,29 +232,29 @@ func newGyroHandler(cfg config.GyroConfig) (func(h *CubeInputHandler, ev ganadap
 		cfg.NegY = "DOWN"
 		fallthrough
 	case config.GyroButtons:
-		xBtn, ok := golibvirtualhid.ButtonNameMap[strings.ToUpper(cfg.X)]
-		if !ok {
-			return nil, errors.New("Unknown button " + cfg.X)
+		xBtn, err := getGyroButtonPresser(cfg.X, max, deadzone)
+		if err != nil {
+			return nil, err
 		}
-		yBtn, ok := golibvirtualhid.ButtonNameMap[strings.ToUpper(cfg.Y)]
-		if !ok {
-			return nil, errors.New("Unknown button " + cfg.Y)
+		yBtn, err := getGyroButtonPresser(cfg.Y, max, deadzone)
+		if err != nil {
+			return nil, err
 		}
-		negXBtn, ok := golibvirtualhid.ButtonNameMap[strings.ToUpper(cfg.NegX)]
-		if !ok {
-			return nil, errors.New("Unknown button " + cfg.NegX)
+		negXBtn, err := getGyroButtonPresser(cfg.NegX, max, deadzone)
+		if err != nil {
+			return nil, err
 		}
-		negYBtn, ok := golibvirtualhid.ButtonNameMap[strings.ToUpper(cfg.NegY)]
-		if !ok {
-			return nil, errors.New("Unknown button " + cfg.NegY)
+		negYBtn, err := getGyroButtonPresser(cfg.NegY, max, deadzone)
+		if err != nil {
+			return nil, err
 		}
 		return func(h *CubeInputHandler, ev ganadapter.GyroEvent) {
 			x, y := calculateStickDirection(ev.Quaternion, cfg.Deadzone, max)
 
-			h.gamepadState.SetButton(xBtn, x > 0)
-			h.gamepadState.SetButton(negXBtn, x < 0)
-			h.gamepadState.SetButton(yBtn, y > 0)
-			h.gamepadState.SetButton(negYBtn, y < 0)
+			xBtn(h, x, true)
+			negXBtn(h, x, false)
+			yBtn(h, y, true)
+			negYBtn(h, y, false)
 		}, nil
 	}
 
